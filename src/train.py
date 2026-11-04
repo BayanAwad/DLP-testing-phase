@@ -203,7 +203,7 @@ def main():
     plt.savefig(data.FIGURES / 'permutation_importance.png', dpi=150, bbox_inches='tight'); plt.close()
 
     ev = save(evasion_test(final, theta, X_te, y_te, ALL), 'evasion.csv', index=False)
-    print('\nEvasion test (true leakage events, one attacker-controlled change):')
+    print('\nEvasion test (true leakage events re-scored after attacker-controlled changes):')
     print(ev.to_string(index=False), '\n')
 
     joblib.dump({'model': final, 'threshold': theta, 'features': ALL}, data.MODELS / 'final_tree.joblib')

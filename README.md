@@ -34,17 +34,24 @@ Download the [Data Leakage Detection](https://www.kaggle.com/datasets/syedmarsla
 
 **Imbalance handling** (cross-validated, selected tree): class weights stay best on PR-AUC (0.620). SMOTENC (0.611), SMOTEN (0.601) and SMOTE+ENN (0.587) synthesise or remove events in data where most combinations already carry both labels, which adds noise, not information.
 
-**Evasion test** (true-leakage test events; the attacker changes one attribute they control to its least suspicious value):
+**Evasion test** (the 3,079 true-leakage test events, re-scored after an attacker changes attributes they control to the least suspicious allowed value; leaving an event unchanged is always allowed):
 
 | Attack | Recall after | Drop |
 |---|---|---|
 | none | 0.827 | |
 | change login method (pwd / PIN / MFA) | 0.781 / 0.784 / 0.812 | ≤ 0.05 |
 | change File Operation | 0.742 | 0.08 |
+| change External Destination (either value) | 0.560 | 0.27 |
 | **change hour of day** | **0.427** | **0.40** |
-| best single change | 0.358 | 0.47 |
+| best single change: login, operation or hour | 0.358 | 0.47 |
+| best single change, including destination | 0.249 | 0.58 |
+| scenario: act in working hours (09:00–17:59) | 0.429 | 0.40 |
+| scenario: send to an internal destination | 0.653 | 0.17 |
+| **scenario: working hours + internal destination** | **0.197** | **0.63** |
 
-The learned rule leans heavily on *when* an event happens. An insider who simply exfiltrates during working hours evades about half of the alerts that would otherwise fire. `hour` improves detection on this data, but it is also the cheapest attribute to game.
+The learned rules lean heavily on *when* and *where*. An insider who exfiltrates during working hours evades about half of the alerts. If they also stage the files on an internal destination first, only one leak in five is still caught. `hour` and External Destination are the attributes that improve detection most on this data, and also the easiest to game. A deployment would need behavioural attributes that are harder to fake, such as per-user history.
+
+"Change External Destination" is stronger than "send to internal" because a few tree paths score *internal* events higher than external ones, and the single-attribute attack picks whichever value lowers the score.
 
 ## Prototype service
 
