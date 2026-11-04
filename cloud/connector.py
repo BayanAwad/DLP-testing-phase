@@ -158,10 +158,19 @@ def main():
     from nc import load_config
     env, _ = load_config()
     run_dir = HERE / 'runs' / args.run
+    while not (run_dir / 'meta.json').exists():      # started together with the scenario: wait for it
+        print('waiting for the run to start...'); time.sleep(5)
     meta = json.loads((run_dir / 'meta.json').read_text())
     scorer = Scorer()
     conn = Connector(DbLookup(env))
-    out = open(run_dir / 'events.jsonl', 'w', encoding='utf-8')
+    # restart-safe: the log is replayed from the run's start (rebuilding login sessions),
+    # and requests already scored before a pause are not written again
+    events_path = run_dir / 'events.jsonl'
+    already = {json.loads(l)['event_id'] for l in open(events_path, encoding='utf-8') if l.strip()} \
+        if events_path.exists() else set()
+    if already:
+        print(f'resuming: {len(already)} events already scored')
+    out = open(events_path, 'a', encoding='utf-8')
     feed = open(ALERT_FEED, 'a', encoding='utf-8')
     pending, last_seen, n_events = {}, {}, 0
 
@@ -169,7 +178,7 @@ def main():
         nonlocal n_events
         ev = conn.event(req_id, pending.pop(req_id))
         last_seen.pop(req_id, None)
-        if ev is None:
+        if ev is None or req_id in already:
             return
         model_in = {k: v for k, v in ev.items() if not k.startswith('_')}
         t0 = time.perf_counter()
@@ -181,6 +190,7 @@ def main():
             feed.write(json.dumps({'source': 'dlp-model', **rec}) + '\n'); feed.flush()
         n_events += 1
 
+    last_report = time.monotonic()
     with open(AUDIT_LOG, encoding='utf-8') as f:
         f.seek(meta['audit_offset'])
         try:
@@ -193,12 +203,19 @@ def main():
                     flush(rid)
                 if not args.follow:
                     break
+                if (run_dir / 'finished').exists() and not pending:
+                    print('the run has finished')
+                    break
+                if now - last_report > 600:
+                    print(f'  {datetime.now():%H:%M}  {len(already) + n_events} events scored so far')
+                    last_report = now
                 time.sleep(0.5)
         except KeyboardInterrupt:
             for rid in list(pending):
                 flush(rid)
+            print('paused. To continue: the same command again')
     out.close(); feed.close()
-    print(f'{n_events} events scored -> {run_dir / "events.jsonl"}')
+    print(f'{n_events} new events scored ({len(already) + n_events} in total) -> {events_path}')
 
 
 if __name__ == '__main__':

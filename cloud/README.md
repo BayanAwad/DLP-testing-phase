@@ -41,6 +41,17 @@ cd ..
 .venv\Scripts\python cloud\evaluate.py --run smoke
 ```
 
-For real `hour` values, use `--mode live --hours 24` and start `connector.py --run <run> --follow` alongside it; the laptop must stay awake for the whole run.
+## The 24-hour live run
+
+```bash
+powershell -ExecutionPolicy Bypass -File cloud\run.ps1             # starts the scenario and the connector in two windows
+powershell -ExecutionPolicy Bypass -File cloud\run.ps1 -Resume     # continues after a pause or a restart
+.venv\Scripts\python cloud\evaluate.py --run day1                 # after the scenario window prints "done"
+```
+
+- **Pause:** Ctrl+C in both windows (scenario first). Resume with `-Resume`. A restart of the PC is fine too: open Docker Desktop, wait for "Engine running", then resume.
+- Episodes whose planned time passed during a pause move to the same time of day on a later day, so their `hour` stays as planned; the run gets longer by the length of the pause.
+- The connector replays the log from the start after a restart (to rebuild login sessions) and never scores a request twice. It stops by itself when the run has finished.
+- The PC must not sleep while the run is going.
 
 Credentials are generated into `cloud/.env` and `cloud/.state.json`; both stay out of git.

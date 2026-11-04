@@ -7,7 +7,10 @@
              every event then carries the current hour).
 --mode live  spreads the episodes over the next --hours at their planned
              times of day, so `hour` is real: normal work mostly in office
-             hours, night-time leaks at night, and so on. Keep the laptop awake.
+             hours, night-time leaks at night, and so on. Keep the PC awake.
+
+Ctrl+C pauses a run; the same command with --resume continues it. Episodes
+whose time passed during the pause move to the same hour on a later day.
 
 Writes cloud/runs/<run>/labels.jsonl: one line per file action with the
 server request id and its true label (1 = part of a leak).
@@ -18,6 +21,8 @@ import random
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
+
+import httpx
 
 from nc import Session, load_config, tag_ids
 
@@ -134,6 +139,31 @@ def run_episode(ep, s, files, users, rng, run, log):
         n = my['conf-1']; act('share-link', n, s.share_link(n)[0])
 
 
+def save_plan(out, episodes):
+    (out / 'plan.json').write_text(json.dumps(
+        [{**e, 'at': e['at'].isoformat() if e['at'] else None} for e in episodes], indent=1))
+
+
+def load_plan(out):
+    return [{**e, 'at': datetime.fromisoformat(e['at']) if e['at'] else None}
+            for e in json.loads((out / 'plan.json').read_text())]
+
+
+def reschedule_missed(episodes, done):
+    """After a pause, an episode whose planned time has passed moves to the
+    same time of day on a later day, so its `hour` stays what was planned."""
+    now = datetime.now().astimezone()
+    moved = 0
+    for e in episodes:
+        if e['episode'] in done or e['at'] is None:
+            continue
+        while e['at'] < now - timedelta(seconds=60):
+            e['at'] += timedelta(days=1)
+            moved += 1
+    episodes.sort(key=lambda e: (e['at'] is None, e['at'] or now))
+    return moved
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--run', required=True)
@@ -142,18 +172,17 @@ def main():
     ap.add_argument('--mode', choices=['now', 'live'], default='now')
     ap.add_argument('--hours', type=float, default=24)
     ap.add_argument('--seed', type=int, default=42)
+    ap.add_argument('--resume', action='store_true', help='continue a paused run (Ctrl+C pauses it)')
     args = ap.parse_args()
 
-    rng = random.Random(args.seed)
     env, state = load_config()
     users = sorted(state)
     out = HERE / 'runs' / args.run
+    if (out / 'plan.json').exists() and not args.resume:
+        raise SystemExit(f'run "{args.run}" already exists: add --resume to continue it, or pick another --run name')
+    if args.resume and not (out / 'plan.json').exists():
+        raise SystemExit(f'nothing to resume: run "{args.run}" has no plan yet; start it without --resume')
     out.mkdir(parents=True, exist_ok=True)
-    meta = {'run': args.run, 'mode': args.mode, 'episodes': args.episodes, 'leak_share': args.leak_share,
-            'hours': args.hours, 'seed': args.seed, 'started': datetime.now().astimezone().isoformat(),
-            'audit_offset': AUDIT_LOG.stat().st_size if AUDIT_LOG.exists() else 0,
-            'kinds': {k: v[3] for k, v in {**NORMAL, **LEAKS}.items()}}
-    (out / 'meta.json').write_text(json.dumps(meta, indent=2))
     labels = open(out / 'labels.jsonl', 'a', encoding='utf-8')
 
     def log(rid, kind, label, episode, uid, mode, action, name):
@@ -162,25 +191,56 @@ def main():
                                  'done_at': datetime.now().astimezone().isoformat()}) + '\n')
         labels.flush()
 
-    files = prepare(args.run, env, state, users, rng, log)
-    episodes = plan_episodes(args.episodes, args.leak_share, users, rng, args.mode, args.hours)
-    print(f'{len(episodes)} episodes ({sum(e["label"] for e in episodes)} leaks), mode {args.mode}')
+    (out / 'finished').unlink(missing_ok=True)
+    if args.resume:
+        meta = json.loads((out / 'meta.json').read_text())
+        episodes, files = load_plan(out), json.loads((out / 'files.json').read_text())
+        done = {json.loads(l)['episode'] for l in open(out / 'labels.jsonl', encoding='utf-8') if l.strip()}
+        moved = reschedule_missed(episodes, done)
+        save_plan(out, episodes)
+        print(f'resuming "{args.run}": {len(done & {e["episode"] for e in episodes})} of {len(episodes)} episodes '
+              f'already done, {moved} missed ones moved to the same hour on a later day')
+    else:
+        rng = random.Random(args.seed)
+        meta = {'run': args.run, 'mode': args.mode, 'episodes': args.episodes, 'leak_share': args.leak_share,
+                'hours': args.hours, 'seed': args.seed, 'started': datetime.now().astimezone().isoformat(),
+                'audit_offset': AUDIT_LOG.stat().st_size if AUDIT_LOG.exists() else 0,
+                'kinds': {k: v[3] for k, v in {**NORMAL, **LEAKS}.items()}}
+        (out / 'meta.json').write_text(json.dumps(meta, indent=2))
+        files = prepare(args.run, env, state, users, rng, log)
+        (out / 'files.json').write_text(json.dumps(files, indent=1))
+        episodes = plan_episodes(args.episodes, args.leak_share, users, rng, args.mode, args.hours)
+        save_plan(out, episodes)
+        done = set()
+        print(f'{len(episodes)} episodes ({sum(e["label"] for e in episodes)} leaks), mode {args.mode}')
+        if episodes and episodes[-1]['at']:
+            print(f'planned from {episodes[0]["at"]:%a %H:%M} to {episodes[-1]["at"]:%a %H:%M}')
+
     failed = 0
-    for k, ep in enumerate(episodes, 1):
-        if ep['at'] is not None:
-            wait = (ep['at'] - datetime.now().astimezone()).total_seconds()
-            if wait > 0:
-                time.sleep(wait)
-        try:
-            s = Session(ep['user'], env, state)
-            run_episode(ep, s, files, users, rng, args.run, log)
-            s.close()
-        except RuntimeError as e:                    # e.g. a duplicate share; the episode is skipped
-            failed += 1
-            print(f'  episode {ep["episode"]} ({ep["kind"]}) failed: {e}')
-        if k % 25 == 0 or k == len(episodes):
-            print(f'  {k}/{len(episodes)} episodes done')
+    todo = [e for e in episodes if e['episode'] not in done]
+    try:
+        for k, ep in enumerate(todo, 1):
+            if ep['at'] is not None:
+                wait = (ep['at'] - datetime.now().astimezone()).total_seconds()
+                if wait > 0:
+                    time.sleep(wait)
+            ep_rng = random.Random(f'{meta["seed"]}-{ep["episode"]}')   # same choices after a resume
+            try:
+                s = Session(ep['user'], env, state)
+                run_episode(ep, s, files, users, ep_rng, args.run, log)
+                s.close()
+            except (RuntimeError, httpx.HTTPError) as e:   # e.g. a duplicate share: the episode is skipped
+                failed += 1
+                print(f'  episode {ep["episode"]} ({ep["kind"]}) failed: {e}')
+            (out / 'files.json').write_text(json.dumps(files, indent=1))  # renames change file names
+            if k % 25 == 0 or k == len(todo):
+                print(f'  {datetime.now():%H:%M}  {len(episodes) - len(todo) + k}/{len(episodes)} episodes done')
+    except KeyboardInterrupt:
+        labels.close()
+        print(f'\npaused. To continue: the same command with --resume')
+        return
     labels.close()
+    (out / 'finished').write_text(datetime.now().astimezone().isoformat())
     print(f'done: {failed} failed episodes; labels in {out / "labels.jsonl"}')
 
 
