@@ -1,0 +1,43 @@
+# Private cloud test environment (stage 1: Nextcloud with audit logging).
+#   cd cloud
+#   docker compose up -d
+#   .\setup.ps1          # audit log, roles, test users, tags
+# Nextcloud: http://localhost:8080  (admin login in cloud/.env)
+name: dlp-cloud
+
+services:
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    command: --transaction-isolation=READ-COMMITTED --log-bin=binlog --binlog-format=ROW
+    environment:
+      MARIADB_ROOT_PASSWORD: ${NC_ADMIN_PASSWORD}
+      MARIADB_DATABASE: nextcloud
+      MARIADB_USER: nextcloud
+      MARIADB_PASSWORD: ${NC_ADMIN_PASSWORD}
+    ports:
+      - "127.0.0.1:3307:3306"          # local only: the connector looks up file tags and user groups
+    volumes:
+      - db:/var/lib/mysql
+
+  nextcloud:
+    image: nextcloud:31-apache
+    restart: unless-stopped
+    depends_on: [db]
+    ports:
+      - "8080:80"
+    environment:
+      MYSQL_HOST: db
+      MYSQL_DATABASE: nextcloud
+      MYSQL_USER: nextcloud
+      MYSQL_PASSWORD: ${NC_ADMIN_PASSWORD}
+      NEXTCLOUD_ADMIN_USER: ${NC_ADMIN_USER}
+      NEXTCLOUD_ADMIN_PASSWORD: ${NC_ADMIN_PASSWORD}
+      NEXTCLOUD_TRUSTED_DOMAINS: localhost nextcloud
+    volumes:
+      - nextcloud:/var/www/html
+      - ./logs:/var/log/nextcloud      # audit.log is read from here by the connector (and later Wazuh)
+
+volumes:
+  db:
+  nextcloud:
