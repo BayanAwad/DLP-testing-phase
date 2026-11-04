@@ -1,0 +1,7 @@
+attack,recall before,recall after,recall drop,caught events evaded
+change Through_pwd,0.8272,0.7811,0.0461,0.0558
+change Through_pin,0.8272,0.7843,0.0429,0.0518
+change Through_MFA,0.8272,0.8123,0.0149,0.0181
+change File Operation,0.8272,0.7424,0.0848,0.1025
+change hour,0.8272,0.4274,0.3998,0.4833
+best single change,0.8272,0.3579,0.4693,0.5673
