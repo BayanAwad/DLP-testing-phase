@@ -13,6 +13,25 @@ A private cloud (Nextcloud in Docker) used to test the model on real cloud audit
 | `connector.py` | audit log → model events → risk score, label and rule; alerts to `logs/dlp_alerts.jsonl` |
 | `evaluate.py` | joins true labels to scored events → `reports/cloud/<run>/` |
 
+## Results: 24-hour live run `day1` (4–5 Nov 2026)
+
+320 episodes (74 leaks) by 10 test users over a real day; 433 labelled file actions, all found in the audit log and scored live. Full tables in `reports/cloud/day1/`.
+
+| Measure | Cloud run | Kaggle test set |
+|---|---|---|
+| Recall (per action) | **0.921** | 0.827 |
+| Precision (per action) | **0.796** | 0.507 |
+| Alert rate | 44% | 51% |
+| Leak episodes caught | 72 / 74 (97%) | |
+| Normal episodes with an alert | 39 / 246 (16%) | |
+| Event lag, log line → scored (median / p95) | 2.6 s / 12 s | |
+| Scoring time (median) | 3.4 ms | |
+
+- **All 11 attributes recovered for 100% of actions;** the login method matched the true one for all 433 (password 113, app password 128, TOTP 192).
+- **False alarms come from confidential files:** 83% of normal reads of a confidential file and 65% of normal internal shares of one raise an alert; other normal work almost never does (≤ 6%).
+- **Evasion, on real logs:** a confidential file shared by public link was caught every time, at night and in office hours alike. An internal share to an accomplice was caught in 46% of cases during office hours (80% at night), and is indistinguishable from a normal internal share of a confidential file (65% alerted).
+- **Caveat:** the leaks were written by us with the attributes the model relies on (confidential file + share), and normal users never share confidential files externally, so these numbers are optimistic about real insiders. What the run shows for real: the attributes can be rebuilt from cloud logs, scoring works live within seconds, and internal staging in office hours remains the weak spot.
+
 ## How the attributes are recovered
 
 | Model attribute | From the cloud |

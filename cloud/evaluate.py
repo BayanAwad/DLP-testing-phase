@@ -2,7 +2,8 @@
 
     .venv\\Scripts\\python cloud\\evaluate.py --run smoke
 
-Writes reports/cloud/<run>/: summary.json, by_kind.csv, attributes.csv.
+Writes reports/cloud/<run>/: summary.json, by_kind.csv, attributes.csv,
+leak_shares_by_hour_destination.csv.
 """
 import argparse
 import json
@@ -67,12 +68,27 @@ def main():
                                 'values seen': ', '.join(map(str, sorted(df[a].dropna().unique())))[:80] if a in df else ''}
                                for a in attrs])
 
+    # episode level: a leak episode counts as caught if any of its actions raised an alert
+    ep = scored.assign(alert=alert).groupby(['episode', 'kind', 'label']).alert.any().reset_index()
+    summary['episodes: leak episodes caught'] = round(float(ep[ep.label == 1].alert.mean()), 4)
+    summary['episodes: normal episodes with an alert'] = round(float(ep[ep.label == 0].alert.mean()), 4)
+    # the exfiltration step alone (shares), and how leak shares fare by hour and destination
+    sh = scored[scored.action.str.startswith('share')].assign(alert=alert)
+    s_tp = int((sh.alert & (sh.label == 1)).sum())
+    summary['shares only: recall'] = round(s_tp / max(int((sh.label == 1).sum()), 1), 4)
+    summary['shares only: precision'] = round(s_tp / max(int(sh.alert.sum()), 1), 4)
+    leak_shares = (sh[sh.label == 1].assign(when=lambda d: d.hour.between(9, 17).map({True: 'office hours', False: 'night'}))
+                   .groupby(['when', 'external_destination']).alert.agg(actions='size', caught='mean').round(3).reset_index())
+    leak_shares.to_csv(out / 'leak_shares_by_hour_destination.csv', index=False)
+
     (out / 'summary.json').write_text(json.dumps(summary, indent=2))
     by_kind.to_csv(out / 'by_kind.csv', index=False)
     attributes.to_csv(out / 'attributes.csv', index=False)
     print(json.dumps(summary, indent=2))
     print('\nAlert rate by kind of action (label 1 = leak):')
     print(by_kind.to_string(index=False))
+    print('\nLeak shares caught, by hour and destination:')
+    print(leak_shares.to_string(index=False))
     print('\nAttributes recovered from the cloud logs:')
     print(attributes.to_string(index=False))
 
