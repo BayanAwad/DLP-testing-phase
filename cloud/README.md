@@ -32,6 +32,13 @@ A private cloud (Nextcloud in Docker) used to test the model on real cloud audit
 - **Evasion, on real logs:** a confidential file shared by public link was caught every time, at night and in office hours alike. An internal share to an accomplice was caught in 46% of cases during office hours (80% at night), and is indistinguishable from a normal internal share of a confidential file (65% alerted).
 - **Caveat:** the leaks were written by us with the attributes the model relies on (confidential file + share), and normal users never share confidential files externally, so these numbers are optimistic about real insiders. What the run shows for real: the attributes can be rebuilt from cloud logs, scoring works live within seconds, and internal staging in office hours remains the weak spot.
 
+## Wazuh SIEM (optional, stage 3)
+
+`wazuh/` adds a single-node Wazuh stack that reads the audit log and the model's
+alert feed, so rule-based alerts (volume, failed logins, privilege changes, log
+tampering) sit next to the model's ML alerts. See `wazuh/README.md`. Not started
+or verified yet; the roadmap is in `ROADMAP.md`.
+
 ## How the attributes are recovered
 
 | Model attribute | From the cloud |

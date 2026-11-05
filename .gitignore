@@ -13,6 +13,11 @@ cloud/.state.json
 cloud/logs/
 cloud/runs/
 
+# Wazuh secrets and generated certs (keep config, rules and compose)
+cloud/wazuh/.env
+cloud/wazuh/certs/
+cloud/wazuh/config/internal_users.yml
+
 # Python and Jupyter
 __pycache__/
 *.pyc
