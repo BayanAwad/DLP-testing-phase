@@ -16,3 +16,5 @@ httpx>=0.27
 # cloud test environment (cloud/)
 pyotp>=2.9
 pymysql>=1.1
+# PDF report (src/api_cloud_pdf.py)
+reportlab>=4.0
