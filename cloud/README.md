@@ -76,6 +76,8 @@ Episodes spread over real time (11:31–14:23), fitted on a separate 1-hour run 
 - **Missed leak:** again a file sent to the approved partner's address (by design a blind spot of the allow-list); one more leak transfer to the partner was caught only by R3.
 - **Limits:** all in daytime, so R4 (night) never fired even for the "night" leak kinds; baseline very small; 60 episodes. The connector ran after the scenario, so the event lag in `summary.json` (median 80 min) is not a live-latency figure (see `day1` for that).
 
+Presentation demo of the network view on three real cases from this run (offline, no Docker): `.venv\Scripts\python cloud\netdemo.py` (Enter between steps; `--no-pause` prints all).
+
 Next: a 24-hour live run with the network view (a full day of baseline as well), then the results in the report.
 
 ## Wazuh SIEM (optional, stage 3)
