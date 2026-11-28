@@ -60,7 +60,23 @@ The audit log says *who did what to which file*; it has no byte counts or destin
 - **Limits:** quick mode packs the run into about 15 minutes at one hour of the day, so night rules (R4) cannot fire and the one-hour rules (R3, R5) see many episodes at once, which causes most network false alarms. The baseline run is small (35 transfers, 8 to outside addresses). A 24-hour live run is needed for real numbers.
 - A bug found and fixed on the way: the baseline window ran two minutes past its end and took in the evaluation run's first transfers. Each run now only counts its own files (file names start with the run name).
 
-Next: a 24-hour live run with the network view, then the results in the report.
+### Short live run (`short-base` 1 h + `short-eval` 2 h, 28 Nov 2026, 60 episodes, 19 leaks)
+
+Episodes spread over real time (11:31–14:23), fitted on a separate 1-hour run with no leaks.
+
+| Per episode | Leaks caught | Precision | Normal episodes alerted |
+|---|---|---|---|
+| Tree alone | 19/19 | 0.63 | 11/41 |
+| Network alone | 18/19 | 0.69 | 8/41 |
+| Either alerts | 19/19 | 0.50 | 19/41 |
+| **Both agree** | **18/19** | **1.00** | **0/41** |
+
+- Tree per action: recall 0.91, precision 0.82 (49 TP, 11 FP, 5 FN). Its false alarms are again normal reads and internal shares of confidential files; the network side raised none on those.
+- **Network false alarms** have two causes: the anomaly model flagged 4 ordinary office reads (the baseline had only 12 transfers, 6 to outside addresses, too few to learn normal traffic), and R3 fired on large normal reports sent to the partner. None of them coincided with a tree alert, so "both agree" had none.
+- **Missed leak:** again a file sent to the approved partner's address (by design a blind spot of the allow-list); one more leak transfer to the partner was caught only by R3.
+- **Limits:** all in daytime, so R4 (night) never fired even for the "night" leak kinds; baseline very small; 60 episodes. The connector ran after the scenario, so the event lag in `summary.json` (median 80 min) is not a live-latency figure (see `day1` for that).
+
+Next: a 24-hour live run with the network view (a full day of baseline as well), then the results in the report.
 
 ## Wazuh SIEM (optional, stage 3)
 

@@ -38,14 +38,13 @@ def parse_conn(line, network):
 def flows(zeek_dir=ZEEK_DIR, since=None):
     rows = []
     for net in NETWORKS:
-        path = Path(zeek_dir) / net / 'conn.log'
-        if not path.exists():
-            continue
-        with open(path, encoding='utf-8') as f:
-            for line in f:
-                r = parse_conn(line, net)
-                if r and (since is None or r['start'] >= since):
-                    rows.append(r)
+        # one folder per sensor start (start-<time>/conn.log), plus conn.log from before that layout
+        for path in sorted((Path(zeek_dir) / net).glob('**/conn.log')):
+            with open(path, encoding='utf-8') as f:
+                for line in f:
+                    r = parse_conn(line, net)
+                    if r and (since is None or r['start'] >= since):
+                        rows.append(r)
     return rows
 
 
