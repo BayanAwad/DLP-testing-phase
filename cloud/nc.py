@@ -95,9 +95,9 @@ class Session:
     def delete(self, name):
         return self._do('DELETE', f'{self.dav}/{name}').headers.get('X-Request-Id'), None
 
-    def share_user(self, name, to_user):
+    def share_user(self, name, to_user, permissions=1):     # 1 = read; 17 = read + may share it on
         r = self._do('POST', OCS_SHARES, data={'path': f'/{name}', 'shareType': SHARE_USER,
-                                               'shareWith': to_user, 'permissions': 1})
+                                               'shareWith': to_user, 'permissions': permissions})
         return r.headers.get('X-Request-Id'), r.json()['ocs']['data']['id']
 
     def share_link(self, name):

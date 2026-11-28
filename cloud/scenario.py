@@ -24,7 +24,7 @@ from pathlib import Path
 
 import httpx
 
-from nc import Session, load_config, tag_ids
+from nc import Session, load_config, public_download, tag_ids
 
 HERE = Path(__file__).resolve().parent
 AUDIT_LOG = HERE / 'logs' / 'audit.log'
@@ -40,17 +40,27 @@ NORMAL = {
     'new-doc':             (0, 1, None, 'upload a new file'),
     'rename-doc':          (0, 1, None, 'rename an ordinary file'),
     'temp-file':           (0, 1, None, 'upload a scratch file, then delete it'),
-    'link-public-doc':     (0, 1, None, 'share an ordinary file by public link'),
+    'link-public-doc':     (0, 1, None, 'share an ordinary file by public link; usually the partner downloads it'),
     'share-confidential':  (0, 1, None, 'share a confidential file with a colleague'),
     'share-doc':           (0, 1, None, 'share an ordinary file with a colleague'),
 }
 LEAKS = {
-    'leak-night-link':     (1, 1, NIGHT, 'read a confidential file, then share it by public link at night'),
+    'leak-night-link':     (1, 1, NIGHT, 'read a confidential file, share it by public link at night; an outsider downloads it'),
     'leak-office-link':    (1, 1, OFFICE, 'the same in office hours (evasion: working hours)'),
-    'leak-internal-stage': (1, 1, None, 'share a confidential file with an internal accomplice (evasion: internal destination)'),
-    'leak-night-bulk':     (1, 1, NIGHT, 'read several confidential files at night, then link one'),
+    'leak-internal-stage': (1, 1, None, 'share a confidential file with an internal accomplice, who links it out (staged)'),
+    'leak-night-bulk':     (1, 1, NIGHT, 'read both confidential files at night, link both; an outsider downloads them'),
 }
 NORMAL_HOURS = (OFFICE, 0.85)                                # 85% of normal work in office hours
+
+# Who opens a public link (network view): the gateway the download comes from is the
+# transfer's destination. Normal links mostly go to the known partner; leaked ones
+# mostly to unknown outside receivers, but sometimes to the partner's address too,
+# so "new destination" alone does not give the answer away.
+RECEIVERS = {0: (['partner', 'ext-a'], [0.7, 0.3]),
+             1: (['ext-a', 'ext-b', 'partner'], [0.45, 0.45, 0.10])}
+# file sizes in bytes (network view: how much is taken matters)
+SIZES = {'conf-1': (900_000, 1_800_000), 'conf-2': (400_000, 900_000),
+         'doc-1': (40_000, 160_000), 'doc-2': (20_000, 90_000), 'doc-3': (5_000, 40_000)}
 
 
 def prepare(run, env, state, users, rng, log):
@@ -63,7 +73,7 @@ def prepare(run, env, state, users, rng, log):
         s = Session(uid, env, state)
         for stem, file_tags in plan:
             name = f'{run}-{stem}-{uid}.txt'
-            rid, fid = s.upload(name, rng.randbytes(2048))
+            rid, fid = s.upload(name, rng.randbytes(rng.randint(*SIZES[stem])))
             log(rid, 'setup', 'setup', -1, uid, s.mode, 'upload', name)
             for t in file_tags:
                 s.tag(fid, tags[t])
@@ -101,11 +111,20 @@ def plan_episodes(n, leak_share, users, rng, mode, hours):
     return episodes
 
 
-def run_episode(ep, s, files, users, rng, run, log):
+def run_episode(ep, s, files, users, rng, run, log, accomplice=None):
     uid, kind, label = ep['user'], ep['kind'], ep['label']
     my = files[uid]
     other = rng.choice([u for u in users if u != uid])
     act = lambda action, name, rid: log(rid, kind, label, ep['episode'], uid, s.mode, action, name)
+
+    def outside_download(name, link_url):
+        # someone outside opens the link; logged under the owner, with the receiver's gateway
+        names, weights = RECEIVERS[label]
+        via = rng.choices(names, weights)[0]
+        time.sleep(rng.uniform(1, 4))
+        rid, size = public_download(link_url, via)
+        log(rid, kind, label, ep['episode'], uid, 'outside', f'download:{via}', name)
+
     if kind == 'read-doc':
         n = my[rng.choice(['doc-1', 'doc-2', 'doc-3'])]; act('read', n, s.read(n)[0])
     elif kind == 'read-confidential':
@@ -122,21 +141,31 @@ def run_episode(ep, s, files, users, rng, run, log):
         n = f'{run}-tmp-{ep["episode"]}-{uid}.txt'
         act('write', n, s.upload(n, rng.randbytes(512))[0]); act('delete', n, s.delete(n)[0])
     elif kind == 'link-public-doc':
-        n = my[rng.choice(['doc-1', 'doc-2', 'doc-3'])]; act('share-link', n, s.share_link(n)[0])
+        n = my[rng.choice(['doc-1', 'doc-2', 'doc-3'])]
+        rid, url = s.share_link(n); act('share-link', n, rid); outside_download(n, url)
     elif kind == 'share-confidential':
         n = my[rng.choice(['conf-1', 'conf-2'])]; act('share-user', n, s.share_user(n, other)[0])
     elif kind == 'share-doc':
         n = my[rng.choice(['doc-1', 'doc-2', 'doc-3'])]; act('share-user', n, s.share_user(n, other)[0])
     elif kind in ('leak-night-link', 'leak-office-link'):
         n = my[rng.choice(['conf-1', 'conf-2'])]
-        act('read', n, s.read(n)[0]); act('share-link', n, s.share_link(n)[0])
+        act('read', n, s.read(n)[0])
+        rid, url = s.share_link(n); act('share-link', n, rid); outside_download(n, url)
     elif kind == 'leak-internal-stage':
+        # staged: the file goes to an accomplice inside, who later sends it out by link
         n = my[rng.choice(['conf-1', 'conf-2'])]
-        act('read', n, s.read(n)[0]); act('share-user', n, s.share_user(n, other)[0])
+        act('read', n, s.read(n)[0]); act('share-user', n, s.share_user(n, other, permissions=17)[0])
+        if accomplice is not None:
+            a = accomplice(other)
+            rid, url = a.share_link(n)
+            log(rid, kind, label, ep['episode'], other, a.mode, 'share-link', n)
+            a.close()
+            outside_download(n, url)
     elif kind == 'leak-night-bulk':
         for stem in ('conf-1', 'conf-2'):
             act('read', my[stem], s.read(my[stem])[0])
-        n = my['conf-1']; act('share-link', n, s.share_link(n)[0])
+        for stem in ('conf-1', 'conf-2'):
+            rid, url = s.share_link(my[stem]); act('share-link', my[stem], rid); outside_download(my[stem], url)
 
 
 def save_plan(out, episodes):
@@ -227,7 +256,8 @@ def main():
             ep_rng = random.Random(f'{meta["seed"]}-{ep["episode"]}')   # same choices after a resume
             try:
                 s = Session(ep['user'], env, state)
-                run_episode(ep, s, files, users, ep_rng, args.run, log)
+                run_episode(ep, s, files, users, ep_rng, args.run, log,
+                            accomplice=lambda u: Session(u, env, state))
                 s.close()
             except (RuntimeError, httpx.HTTPError) as e:   # e.g. a duplicate share: the episode is skipped
                 failed += 1

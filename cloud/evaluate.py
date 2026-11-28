@@ -34,6 +34,8 @@ def main():
 
     labels = load(run_dir / 'labels.jsonl')
     labels = labels[labels.kind != 'setup']
+    # outside downloads of public links are network-side steps; the tree scores employee actions only
+    labels = labels[~labels.action.str.startswith('download')]
     events = load(run_dir / 'events.jsonl')
     df = labels.merge(events, left_on='req_id', right_on='event_id', how='left', suffixes=('', '_ev'))
     missing = df.event_id.isna()

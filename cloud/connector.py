@@ -42,6 +42,7 @@ PATTERNS = [
                          r'shared (?P<how>via link|to the user|to the group|to the email|to the remote|to the federated)')),
 ]
 ACTION_PRIORITY = ['share', 'delete', 'move', 'write', 'read']
+PUBLIC_URL = re.compile(r'^/(index\.php/)?s/|^/public\.php/')
 EXTERNAL_SHARES = {'via link', 'to the email', 'to the remote', 'to the federated'}
 GROUP_TO_AUTHORITY = {'intern': 'intern', 'staff': 'staff', 'manager': 'manager',
                       'senior-manager': 'senior manager', 'lead-technician': 'lead technician'}
@@ -79,8 +80,10 @@ class Connector:
 
     def event(self, req_id, entries):
         """All audit lines of one request -> one model event, or None."""
-        parsed = [p for p in map(parse_line, entries) if p]
         first = entries[0]
+        if PUBLIC_URL.match(first['url']):    # an outsider opening a public link: no employee session,
+            return None                       # so it is scored on the network side (flows.py), not by the tree
+        parsed = [p for p in map(parse_line, entries) if p]
         actions = [(k, f) for k, f in parsed if k in ACTION_PRIORITY and f['path']]
         users = [f['user'] for k, f in parsed if 'user' in f] + [first['user']]
         method = self.login_method((users[0], first.get('userAgent', '')), parsed, first['url'])

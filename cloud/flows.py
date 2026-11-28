@@ -64,7 +64,7 @@ def parse_access(line):
     e = json.loads(line)
     kind, token = kind_of(e['method'], e['url'])
     return {'time': datetime.strptime(e['time'], '%Y-%m-%dT%H:%M:%S%z'), 'req_id': None if e['req_id'] == '-' else e['req_id'],
-            'peer': e['src'], 'zone': zone_of(e['src']), 'peer_name': KNOWN_PEERS.get(e['src'], ''),
+            'peer': e['src'], 'peer_port': e.get('src_port'), 'zone': zone_of(e['src']), 'peer_name': KNOWN_PEERS.get(e['src'], ''),
             'method': e['method'], 'url': e['url'], 'status': e['status'], 'kind': kind, 'link_token': token,
             'bytes_out': e['bytes_out'], 'bytes_in': e['bytes_in'], 'duration_ms': e['duration_us'] / 1000,
             'user': None if e['user'] == '-' else e['user']}

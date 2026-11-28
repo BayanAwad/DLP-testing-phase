@@ -101,10 +101,33 @@ services:
       default: {}
       internet: {ipv4_address: 203.0.113.23}
 
+  # Flow sensors: Zeek watches each lab network's bridge and writes one record per
+  # connection (addresses, ports, duration, bytes and packets each way) plus the HTTP
+  # requests inside them, as JSON, to cloud/logs/zeek/<network>/.
+  zeek-office:
+    image: zeek/zeek:7.0.5
+    restart: unless-stopped
+    network_mode: host                 # sees the lab bridges of the Docker engine
+    cap_add: [NET_ADMIN, NET_RAW]
+    working_dir: /logs
+    command: zeek -C -i br-dlp-office /zeek/dlp.zeek
+    volumes: [./logs/zeek/office:/logs, ./zeek:/zeek:ro]
+
+  zeek-internet:
+    image: zeek/zeek:7.0.5
+    restart: unless-stopped
+    network_mode: host
+    cap_add: [NET_ADMIN, NET_RAW]
+    working_dir: /logs
+    command: zeek -C -i br-dlp-inet /zeek/dlp.zeek
+    volumes: [./logs/zeek/internet:/logs, ./zeek:/zeek:ro]
+
 networks:
   office:
+    driver_opts: {com.docker.network.bridge.name: br-dlp-office}   # fixed name for the flow sensor
     ipam: {config: [{subnet: 10.10.0.0/24}]}
   internet:
+    driver_opts: {com.docker.network.bridge.name: br-dlp-inet}
     ipam: {config: [{subnet: 203.0.113.0/24}]}
 
 volumes:

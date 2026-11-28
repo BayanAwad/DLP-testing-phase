@@ -32,7 +32,7 @@ A private cloud (Nextcloud in Docker) used to test the model on real cloud audit
 - **Evasion, on real logs:** a confidential file shared by public link was caught every time, at night and in office hours alike. An internal share to an accomplice was caught in 46% of cases during office hours (80% at night), and is indistinguishable from a normal internal share of a confidential file (65% alerted).
 - **Caveat:** the leaks were written by us with the attributes the model relies on (confidential file + share), and normal users never share confidential files externally, so these numbers are optimistic about real insiders. What the run shows for real: the attributes can be rebuilt from cloud logs, scoring works live within seconds, and internal staging in office hours remains the weak spot.
 
-## Network view (stage 4, step 1 done)
+## Network view (stage 4, steps 1–2 done)
 
 The audit log says *who did what to which file*; it has no byte counts or destinations. The lab now also records the network side:
 
@@ -40,7 +40,11 @@ The audit log says *who did what to which file*; it has no byte counts or destin
 - **Web access log** `logs/access.log` (`apache/dlp-access.conf`): one JSON line per request with the peer address, bytes out and in, duration and Nextcloud's request id, which joins it to the audit log's user and file.
 - **`flows.py`** turns it into transfer records (peer, zone office/internet, kind such as `link-download`, bytes out) and summarises data leaving the cloud by destination. `nc.public_download(url, via)` plays an outside receiver.
 
-Next: Zeek flow records on the two networks, then a network detector (volume and destination rules plus an anomaly model) combined with the tree's alerts.
+- **Zeek flow sensors** (`zeek-office`, `zeek-internet`, config in `zeek/dlp.zeek`) watch each lab network's bridge and write `logs/zeek/<network>/conn.log`: one JSON record per connection with both addresses and ports, duration, bytes and packets each way. **`zeekflows.py`** links each flow to its web request by client address and port, so a flow is tied to its request id, user and file.
+- **Scenario** (new runs only): files now have realistic sizes (confidential 0.4–1.8 MB, ordinary 5–160 KB). Every public link is opened by someone outside: normal links mostly by the partner, leaked ones mostly by unknown receivers (sometimes the partner, so a new address alone is not the answer). The staged leak now goes on: the internal accomplice links the file out and an outsider downloads it. Outside downloads are labelled `download:<gateway>`; the tree's evaluation leaves them out, and the connector skips public-link requests (they belong to the network side).
+- Smoke check (`net-smoke2`, 30 episodes): all 18 outside downloads appear in the access log and are linked to a Zeek flow with the same byte count.
+
+Next: the network detector (volume and destination rules plus an anomaly model) combined with the tree's alerts, and a labelled run to evaluate it.
 
 ## Wazuh SIEM (optional, stage 3)
 
