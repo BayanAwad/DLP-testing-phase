@@ -43,6 +43,9 @@ NORMAL = {
     'link-public-doc':     (0, 1, None, 'share an ordinary file by public link; usually the partner downloads it'),
     'share-confidential':  (0, 1, None, 'share a confidential file with a colleague'),
     'share-doc':           (0, 1, None, 'share an ordinary file with a colleague'),
+    # legitimate traffic to the outside (network view), so volume and confidentiality alone do not decide
+    'send-report-partner': (0, 1, OFFICE, 'send a large report to the partner by public link'),
+    'send-conf-partner':   (0, 0.5, OFFICE, 'send a confidential file to the approved partner by public link'),
 }
 LEAKS = {
     'leak-night-link':     (1, 1, NIGHT, 'read a confidential file, share it by public link at night; an outsider downloads it'),
@@ -59,7 +62,7 @@ NORMAL_HOURS = (OFFICE, 0.85)                                # 85% of normal wor
 RECEIVERS = {0: (['partner', 'ext-a'], [0.7, 0.3]),
              1: (['ext-a', 'ext-b', 'partner'], [0.45, 0.45, 0.10])}
 # file sizes in bytes (network view: how much is taken matters)
-SIZES = {'conf-1': (900_000, 1_800_000), 'conf-2': (400_000, 900_000),
+SIZES = {'conf-1': (900_000, 1_800_000), 'conf-2': (400_000, 900_000), 'report': (600_000, 2_000_000),
          'doc-1': (40_000, 160_000), 'doc-2': (20_000, 90_000), 'doc-3': (5_000, 40_000)}
 
 
@@ -68,6 +71,7 @@ def prepare(run, env, state, users, rng, log):
     tags = tag_ids(env)
     files = {}
     plan = [('conf-1', ['confidential', 'sensitivity-high']), ('conf-2', ['confidential', 'sensitivity-medium']),
+            ('report', ['sensitivity-medium']),
             ('doc-1', ['sensitivity-medium']), ('doc-2', ['sensitivity-low']), ('doc-3', [])]
     for uid in users:
         s = Session(uid, env, state)
@@ -117,10 +121,10 @@ def run_episode(ep, s, files, users, rng, run, log, accomplice=None):
     other = rng.choice([u for u in users if u != uid])
     act = lambda action, name, rid: log(rid, kind, label, ep['episode'], uid, s.mode, action, name)
 
-    def outside_download(name, link_url):
+    def outside_download(name, link_url, via=None):
         # someone outside opens the link; logged under the owner, with the receiver's gateway
         names, weights = RECEIVERS[label]
-        via = rng.choices(names, weights)[0]
+        via = via or rng.choices(names, weights)[0]
         time.sleep(rng.uniform(1, 4))
         rid, size = public_download(link_url, via)
         log(rid, kind, label, ep['episode'], uid, 'outside', f'download:{via}', name)
@@ -130,7 +134,7 @@ def run_episode(ep, s, files, users, rng, run, log, accomplice=None):
     elif kind == 'read-confidential':
         n = my[rng.choice(['conf-1', 'conf-2'])]; act('read', n, s.read(n)[0])
     elif kind == 'edit-doc':
-        n = my[rng.choice(['doc-1', 'doc-2', 'doc-3'])]; act('write', n, s.modify(n, rng.randbytes(2048))[0])
+        n = my[rng.choice(['doc-1', 'doc-2', 'doc-3'])]; act('write', n, s.modify(n, rng.randbytes(rng.randint(*SIZES['doc-2'])))[0])
     elif kind == 'new-doc':
         n = f'{run}-new-{ep["episode"]}-{uid}.txt'; act('write', n, s.upload(n, rng.randbytes(1024))[0])
     elif kind == 'rename-doc':
@@ -143,6 +147,11 @@ def run_episode(ep, s, files, users, rng, run, log, accomplice=None):
     elif kind == 'link-public-doc':
         n = my[rng.choice(['doc-1', 'doc-2', 'doc-3'])]
         rid, url = s.share_link(n); act('share-link', n, rid); outside_download(n, url)
+    elif kind == 'send-report-partner':
+        n = my['report']; rid, url = s.share_link(n); act('share-link', n, rid); outside_download(n, url, 'partner')
+    elif kind == 'send-conf-partner':
+        n = my[rng.choice(['conf-1', 'conf-2'])]
+        rid, url = s.share_link(n); act('share-link', n, rid); outside_download(n, url, 'partner')
     elif kind == 'share-confidential':
         n = my[rng.choice(['conf-1', 'conf-2'])]; act('share-user', n, s.share_user(n, other)[0])
     elif kind == 'share-doc':
@@ -201,6 +210,7 @@ def main():
     ap.add_argument('--mode', choices=['now', 'live'], default='now')
     ap.add_argument('--hours', type=float, default=24)
     ap.add_argument('--seed', type=int, default=42)
+    ap.add_argument('--gap', type=float, default=0, help='--mode now: seconds between episodes (eases login rate limits)')
     ap.add_argument('--resume', action='store_true', help='continue a paused run (Ctrl+C pauses it)')
     args = ap.parse_args()
 
@@ -253,6 +263,8 @@ def main():
                 wait = (ep['at'] - datetime.now().astimezone()).total_seconds()
                 if wait > 0:
                     time.sleep(wait)
+            elif args.gap:
+                time.sleep(args.gap)
             ep_rng = random.Random(f'{meta["seed"]}-{ep["episode"]}')   # same choices after a resume
             try:
                 s = Session(ep['user'], env, state)

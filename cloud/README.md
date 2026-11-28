@@ -44,7 +44,23 @@ The audit log says *who did what to which file*; it has no byte counts or destin
 - **Scenario** (new runs only): files now have realistic sizes (confidential 0.4–1.8 MB, ordinary 5–160 KB). Every public link is opened by someone outside: normal links mostly by the partner, leaked ones mostly by unknown receivers (sometimes the partner, so a new address alone is not the answer). The staged leak now goes on: the internal accomplice links the file out and an outsider downloads it. Outside downloads are labelled `download:<gateway>`; the tree's evaluation leaves them out, and the connector skips public-link requests (they belong to the network side).
 - Smoke check (`net-smoke2`, 30 episodes): all 18 outside downloads appear in the access log and are linked to a Zeek flow with the same byte count.
 
-Next: the network detector (volume and destination rules plus an anomaly model) combined with the tree's alerts, and a labelled run to evaluate it.
+- **Network detector** (`netdetect.py`): every transfer that sent file data out gets its destination, size, file, owner and tags. Five one-sentence rules (R1 confidential file to an unapproved outside address, R2 large transfer to a never-seen outside address, R3 an owner's outside volume in an hour far above normal, R4 sensitive file outside at night, R5 several files to one unapproved outside address within an hour) plus an Isolation Forest. It is **fitted only on a separate run with no leaks** (`fit --run net-base`), then scores a labelled run (`eval --run net-eval`); the approved partner address is a policy setting, not learned.
+
+### First network results (`net-eval`, quick mode, 100 episodes, 19 leaks)
+
+| Per episode | Leaks caught | Precision | Normal episodes alerted |
+|---|---|---|---|
+| Tree alone | 19/19 | 0.45 | 23/81 |
+| Network alone | 18/19 | 0.72 | 7/81 |
+| Either alerts | 19/19 | 0.42 | 26/81 |
+| **Both agree** | **18/19** | **0.82** | **4/81** |
+
+- The network side cuts the tree's false alarms: normal reads and internal shares of confidential files (the tree's main false alarms) never leave the company, so the network detector stays quiet on them. Requiring both to agree keeps 18 of 19 leaks with about a fifth of the false alarms.
+- The missed leak went to the approved partner's address: by design, a policy allow-list is a blind spot.
+- **Limits:** quick mode packs the run into about 15 minutes at one hour of the day, so night rules (R4) cannot fire and the one-hour rules (R3, R5) see many episodes at once, which causes most network false alarms. The baseline run is small (35 transfers, 8 to outside addresses). A 24-hour live run is needed for real numbers.
+- A bug found and fixed on the way: the baseline window ran two minutes past its end and took in the evaluation run's first transfers. Each run now only counts its own files (file names start with the run name).
+
+Next: a 24-hour live run with the network view, then the results in the report.
 
 ## Wazuh SIEM (optional, stage 3)
 
