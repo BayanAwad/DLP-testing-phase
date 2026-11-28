@@ -14,7 +14,14 @@ import httpx
 import pyotp
 
 HERE = Path(__file__).resolve().parent
-BASE = 'http://localhost:8080'
+BASE = 'http://localhost:8080'                    # direct: setup and the admin
+# lab gateways (docker-compose.yml): each reaches the cloud from its own network address
+GATEWAYS = {
+    'office':  ('http://localhost:8081', '10.10.0.10'),     # employees in the office
+    'partner': ('http://localhost:8091', '203.0.113.21'),   # a known business partner
+    'ext-a':   ('http://localhost:8092', '203.0.113.22'),   # an outside receiver
+    'ext-b':   ('http://localhost:8093', '203.0.113.23'),   # another outside receiver
+}
 OCS_SHARES = '/ocs/v2.php/apps/files_sharing/api/v1/shares'
 SHARE_USER, SHARE_LINK = 0, 3
 
@@ -32,9 +39,10 @@ def _token(html):
 class Session:
     """One work session of one user, logged in the way that user logs in."""
 
-    def __init__(self, uid, env, state):
+    def __init__(self, uid, env, state, via='office'):
         self.uid, self.mode = uid, state[uid]['mode']
         self.dav = f'/remote.php/dav/files/{uid}'
+        BASE = GATEWAYS[via][0] if via else globals()['BASE']   # employees work through the office network
         headers = {'OCS-APIRequest': 'true', 'Accept': 'application/json'}
         if self.mode == 'password':
             self.c = httpx.Client(base_url=BASE, auth=(uid, env['NC_TEST_PASSWORD']), headers=headers, timeout=60)
@@ -99,6 +107,24 @@ class Session:
     def tag(self, file_id, tag_id):
         r = self._do('PUT', f'/remote.php/dav/systemtags-relations/files/{file_id}/{tag_id}')
         return r.headers.get('X-Request-Id'), None
+
+
+def public_download(share_url, via):
+    """Someone outside the company opens a public link and downloads the file.
+
+    share_url is the link Nextcloud returned (http://localhost:8080/s/<token>);
+    via names the gateway the receiver comes from, i.e. the transfer's destination.
+    Returns (request id, bytes received).
+    """
+    token = share_url.rstrip('/').rsplit('/', 1)[-1]
+    with httpx.Client(base_url=GATEWAYS[via][0], timeout=120, follow_redirects=True,
+                      headers={'User-Agent': 'Mozilla/5.0 (outside receiver)'}) as c:
+        r = c.get(f'/s/{token}/download')        # redirects to the file itself, kept on this gateway
+        if r.status_code >= 400:
+            raise RuntimeError(f'download via {via}: HTTP {r.status_code}')
+        if not str(r.url).startswith(GATEWAYS[via][0]):
+            raise RuntimeError(f'download left the {via} gateway: {r.url}')
+        return r.headers.get('X-Request-Id'), len(r.content)
 
 
 def tag_ids(env):

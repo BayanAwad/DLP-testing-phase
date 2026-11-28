@@ -32,6 +32,16 @@ A private cloud (Nextcloud in Docker) used to test the model on real cloud audit
 - **Evasion, on real logs:** a confidential file shared by public link was caught every time, at night and in office hours alike. An internal share to an accomplice was caught in 46% of cases during office hours (80% at night), and is indistinguishable from a normal internal share of a confidential file (65% alerted).
 - **Caveat:** the leaks were written by us with the attributes the model relies on (confidential file + share), and normal users never share confidential files externally, so these numbers are optimistic about real insiders. What the run shows for real: the attributes can be rebuilt from cloud logs, scoring works live within seconds, and internal staging in office hours remains the weak spot.
 
+## Network view (stage 4, step 1 done)
+
+The audit log says *who did what to which file*; it has no byte counts or destinations. The lab now also records the network side:
+
+- **Two lab networks** in `docker-compose.yml`: `office` (10.10.0.0/24) and `internet` (203.0.113.0/24, a range reserved for tests). Test users work through the **office gateway** (port 8081); outside receivers who open public links come through **internet gateways** (8091 partner, 8092 and 8093 unknown receivers). Each gateway is a small nginx proxy with a fixed address, so every transfer has a real source and destination.
+- **Web access log** `logs/access.log` (`apache/dlp-access.conf`): one JSON line per request with the peer address, bytes out and in, duration and Nextcloud's request id, which joins it to the audit log's user and file.
+- **`flows.py`** turns it into transfer records (peer, zone office/internet, kind such as `link-download`, bytes out) and summarises data leaving the cloud by destination. `nc.public_download(url, via)` plays an outside receiver.
+
+Next: Zeek flow records on the two networks, then a network detector (volume and destination rules plus an anomaly model) combined with the tree's alerts.
+
 ## Wazuh SIEM (optional, stage 3)
 
 `wazuh/` adds a single-node Wazuh stack that reads the audit log and the model's
