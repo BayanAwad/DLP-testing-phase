@@ -4,6 +4,8 @@ Semester Project 2026–2027, Syrian Private University, Faculty of AI Engineeri
 
 A leakage-safe reproduction and improvement of Harahap & Hasibuan (2025), *Detecting Data Leakage in Cloud Storage Using Decision Tree Classification*. The code is a port of the Junior Project notebook (`leakage_detection_combined.ipynb`) into tested `src/` modules and reproduces its results exactly. See `CLAUDE.md` for the full design and rules.
 
+To rebuild everything on another PC (for example with Claude Code), start from [REBUILD.md](REBUILD.md).
+
 ## Setup
 
 ```bash
