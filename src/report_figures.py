@@ -1,4 +1,4 @@
-"""Figures of the extended written report (evasion, service, cloud lab, network view).
+"""Figures of the extended written report (evasion, service, cloud lab, network view, computers).
 
     .venv\\Scripts\\python -m src.report_figures      # -> reports/figures/report/
 
@@ -253,9 +253,57 @@ def network():
     save(fig, 'network')
 
 
+def hosts():
+    """The part added for the employee computers (cloud/docker-compose.hosts.yml)."""
+    fig, ax = canvas(7.3, 4.3, 110, 64.5)
+    ax.add_patch(Rectangle((1, 21), 58, 41.5, fc='#EEF4FC', ec='#6C8EBF', lw=.8, zorder=0))
+    ax.text(2.2, 60, 'office network 10.10.0.0/24', fontsize=7.8, weight='bold', color=NAVY, va='center')
+    ax.add_patch(Rectangle((76, 21), 33, 41.5, fc='#FDF3F2', ec='#B85450', lw=.8, zorder=0))
+    ax.text(77.2, 60, '“internet” 203.0.113.0/24', fontsize=7.8, weight='bold', color='#8A2E2A', va='center')
+    box(ax, 4, 24, 30, 32, '', '', 'blue')
+    ax.text(19, 53.3, 'Employee computer (10×)', ha='center', va='center', weight='bold', fontsize=8, zorder=5)
+    label(ax, 19, 49.8, '10.10.0.101 to .110', bg=FILL['blue'][0])
+    box(ax, 6, 38.5, 12.5, 8.5, 'Work', 'folders', 'white', fs=7.4)
+    box(ax, 19.8, 38.5, 12.5, 8.5, 'USB', 'folder', 'white', fs=7.4)
+    box(ax, 6, 26, 26.3, 8.5, 'File sensor', 'name, size, hash', 'yellow', fs=7.4)
+    arrow(ax, (12.2, 38.5), (12.2, 34.5), dashed=True); arrow(ax, (26, 38.5), (26, 34.5), dashed=True)
+    box(ax, 60, 45, 15, 11, 'Nextcloud', 'cloud server', 'green')
+    box(ax, 60, 26, 15, 11, 'web-proxy', '10.10.0.20\nnginx', 'blue')
+    arrow(ax, (34, 50.5), (60, 50.5), both=True); label(ax, 47, 52.8, 'download, upload', 6.8, '#EEF4FC')
+    arrow(ax, (34, 31.5), (60, 31.5)); label(ax, 47, 33.8, 'web upload', 6.8, '#EEF4FC')
+    box(ax, 87, 40, 20, 10, 'Partner portal', '.41, approved', 'red', fs=7.6)
+    box(ax, 87, 25, 20, 10, 'File-sharing site', '.42, not approved', 'red', fs=7.6)
+    arrow(ax, (75, 34), (87, 43)); arrow(ax, (75, 30), (87, 30))
+    box(ax, 6, 3, 26.3, 10, 'Computer detector', 'rules H1 to H3', 'green', fs=7.6)
+    box(ax, 54, 3, 27, 10, 'Network detector', 'R1 to R5, forest, new rule R6', 'green', fs=7.6)
+    arrow(ax, (19, 26), (19, 13), dashed=True); label(ax, 19, 17.6, 'file records', 6.8)
+    arrow(ax, (67.5, 26), (67.5, 13), dashed=True); label(ax, 67.5, 17.6, 'web.log', 6.8)
+    save(fig, 'hosts')
+
+
+def pilot():
+    m = pd.read_csv(ROOT / 'reports/cloud/host-eval/host_metrics.csv', index_col=0)
+    keys = [('server', 'Server\n(tree)'), ('network', 'Network'), ('computers', 'Computers'),
+            ('server and network', 'Server and\nnetwork'), ('at least two of three', 'At least two\nof three')]
+    fig, ax = plt.subplots(figsize=(7.2, 2.9), layout='constrained')
+    for j, (hit, miss, c, lab) in enumerate((('TP', 'FN', NAVY, 'leaks caught'),
+                                             ('FP', 'TN', ORANGE, 'normal episodes alerted'))):
+        for i, (k, _) in enumerate(keys):
+            a, n = int(m.loc[k, hit]), int(m.loc[k, hit] + m.loc[k, miss])
+            x = i + (j - .5) * .38
+            ax.bar(x, a / n, .36, color=c, label=lab if i == 0 else None)
+            ax.text(x, a / n + .015, f'{a}/{n}', ha='center', fontsize=7.5)
+    ax.set_xticks(range(len(keys)), [n for _, n in keys])
+    ax.set_ylim(0, 1.1); ax.set_yticks([0, .25, .5, .75, 1])
+    ax.yaxis.set_major_formatter(PercentFormatter(1))
+    h, l = ax.get_legend_handles_labels()
+    fig.legend(h, l, loc='outside lower center', ncols=2, frameon=False, fontsize=8)
+    save(fig, 'pilot')
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    for f in (topology, flow_office, flow_outside, evidence, evasion, latency, day1, network):
+    for f in (topology, flow_office, flow_outside, evidence, evasion, latency, day1, network, hosts, pilot):
         f()
     print('wrote', OUT)
 

@@ -75,8 +75,8 @@ How to read it:
   files as suspicious, so its recall of 1.000 comes with 44 false alarms.
 - The computers caught all 12 USB and zip leaks and none of the others. All 10 of their false
   alarms are normal zips, renamed versions and USB copies for a meeting.
-- Missed by "at least two": both excerpts, the link opened from the partner's address, one
-  internal hand-over and one night link.
+- Missed by "at least two": both excerpts and all three links that were opened from the
+  approved partner's address (one of them after an internal hand-over).
 - 18 of the 27 leaks are the new kinds that happen on a computer, so this mix favours the
   computer detector. The gain should not be read as a general one.
 
