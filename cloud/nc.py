@@ -39,18 +39,21 @@ def _token(html):
 class Session:
     """One work session of one user, logged in the way that user logs in."""
 
-    def __init__(self, uid, env, state, via='office'):
+    def __init__(self, uid, env, state, via='office', base=None):
         self.uid, self.mode = uid, state[uid]['mode']
         self.dav = f'/remote.php/dav/files/{uid}'
         BASE = GATEWAYS[via][0] if via else globals()['BASE']   # employees work through the office network
         headers = {'OCS-APIRequest': 'true', 'Accept': 'application/json'}
+        if base:                                    # from an employee computer: straight to the server's
+            BASE = base                             # office address, under the cloud's own name
+            headers['Host'] = 'localhost:8080'
         if self.mode == 'password':
             self.c = httpx.Client(base_url=BASE, auth=(uid, env['NC_TEST_PASSWORD']), headers=headers, timeout=60)
         elif self.mode == 'app':
             self.c = httpx.Client(base_url=BASE, auth=(uid, state[uid]['app_password']), headers=headers, timeout=60)
         else:                                       # browser login with password + TOTP
             self.c = httpx.Client(base_url=BASE, timeout=60, follow_redirects=False,
-                                  headers={**headers, 'Origin': BASE, 'User-Agent': 'Mozilla/5.0 (DLP test browser)'})
+                                  headers={**headers, 'Origin': 'http://localhost:8080' if base else BASE, 'User-Agent': 'Mozilla/5.0 (DLP test browser)'})
             r = self.c.post('/login', data={'user': uid, 'password': env['NC_TEST_PASSWORD'],
                                             'requesttoken': _token(self.c.get('/login').text)})
             if not r.headers.get('location', '').rstrip('/').endswith('/login/challenge/totp'):

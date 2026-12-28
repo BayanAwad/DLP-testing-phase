@@ -18,6 +18,7 @@ server request id and its true label (1 = part of a leak).
 import argparse
 import json
 import random
+import sys
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -202,6 +203,13 @@ def reschedule_missed(episodes, done):
     return moved
 
 
+def keep_awake():
+    """Ask Windows not to sleep while this program runs (it ends with the program)."""
+    if sys.platform == 'win32':
+        import ctypes
+        return ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)    # system required, until further notice
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--run', required=True)
@@ -214,6 +222,8 @@ def main():
     ap.add_argument('--resume', action='store_true', help='continue a paused run (Ctrl+C pauses it)')
     args = ap.parse_args()
 
+    if args.mode == 'live':
+        keep_awake()
     env, state = load_config()
     users = sorted(state)
     out = HERE / 'runs' / args.run
