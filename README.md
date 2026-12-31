@@ -27,8 +27,8 @@ Download the [Data Leakage Detection](https://www.kaggle.com/datasets/syedmarsla
 | Model | PR-AUC | Recall | Precision | Accuracy | MCC | Alert rate |
 |---|---|---|---|---|---|---|
 | Majority (always normal) | 0.311 | 0.000 | 0.000 | 0.689 | 0.000 | 0% |
-| Reference tree (article, leakage-safe) | 0.452 | 0.101 | 0.550 | 0.695 | 0.127 | 6% |
-| **Final tree (θ* = 0.416)** | **0.609** | **0.827** | 0.507 | 0.696 | **0.429** | 51% |
+| Reference tree (article, leakage-safe) | 0.452 | 0.101 | 0.549 | 0.695 | 0.127 | 6% |
+| **Final tree (θ* = 0.416)** | **0.609** | **0.827** | 0.506 | 0.696 | **0.429** | 51% |
 
 **Ceiling:** no model can exceed accuracy **0.743** with the article's nine attributes, or **0.779** with External Destination, because 85–91% of events share their exact attributes with events of the other label.
 
